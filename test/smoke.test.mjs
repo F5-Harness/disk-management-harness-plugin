@@ -6,10 +6,14 @@ import { pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
-test('DSH bundle manifest, cordis patch, and skill file are valid', () => {
+test('DSH bundle manifest uses engines.dsh, omits dsh.compatibility, and defers repo license', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.name, 'disk-management-harness-plugin');
   assert.equal(pkg.type, 'module');
+  assert.equal(pkg.private, true);
+  assert.equal(pkg.license, undefined, 'repo license should remain unset until decided');
+  assert.match(pkg.engines?.dsh ?? '', />=0\.2\.2-rc\.5/);
+  assert.equal(pkg.dsh?.compatibility, undefined, 'dsh.compatibility is not the documented DSH gate');
   assert.ok(pkg.dsh?.bundle?.patch, 'dsh.bundle.patch must be declared');
 
   const patchPath = path.resolve(ROOT, pkg.dsh.bundle.patch);
@@ -21,6 +25,29 @@ test('DSH bundle manifest, cordis patch, and skill file are valid', () => {
   assert.ok(fs.existsSync(skillPath), 'skills/disk-cleanup/SKILL.md must exist');
   const skillText = fs.readFileSync(skillPath, 'utf8');
   assert.match(skillText, /127\.0\.0\.1:1202/);
+});
+
+test('Architecture contract covers full tool set, default-OFF auto-clean, and same-process dashboard reuse', () => {
+  const arch = fs.readFileSync(path.join(ROOT, 'docs', 'ARCHITECTURE.md'), 'utf8');
+  for (const toolName of [
+    'disk_cache_catalog',
+    'disk_plan_list',
+    'disk_plan_get',
+    'disk_plan_dismiss',
+    'disk_plan_execute',
+    'disk_audit_log_list',
+    'disk_auto_clean_policy_get',
+    'disk_auto_clean_policy_set',
+    'disk_monitor_config_set',
+    'disk_monitor_check',
+    'disk_monitor_ack',
+  ]) {
+    assert.ok(arch.includes(toolName), `ARCHITECTURE.md must document ${toolName}`);
+  }
+  assert.match(arch, /allowAgentAutoClean:\s*false/);
+  assert.match(arch, /autoCleanOnAlert:\s*false/);
+  assert.match(arch, /Same-Process Reuse Only/i);
+  assert.match(arch, /port_conflict/);
 });
 
 test('Cordis plugin loads, registers disk_plugin_status, and disposes cleanly', async () => {
@@ -54,7 +81,9 @@ test('Cordis plugin loads, registers disk_plugin_status, and disposes cleanly', 
   assert.equal(result.phase, 1);
   assert.equal(result.ready, true);
   assert.equal(result.dashboard.url, 'http://127.0.0.1:1202');
+  assert.equal(result.dashboard.lifecycle, 'runtime-on-first-workflow-tool');
   assert.equal(result.safety.readOnlyScaffold, true);
+  assert.equal(result.safety.autoCleanDefaultOff, true);
 
   for (const cleanup of cleanups) cleanup();
   assert.equal(registered.size, 0, 'effect disposal should unregister all tools');

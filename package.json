@@ -29,9 +29,9 @@
     "disk-cleanup",
     "windows"
   ],
-  "license": "MIT",
   "engines": {
-    "node": ">=22"
+    "node": ">=22",
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.1.0",
@@ -40,17 +40,6 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
-    },
-    "compatibility": {
-      "dsh": ">=0.2.1-rc.1 <0.3.0",
-      "profiles": [
-        "web",
-        "desktop",
-        "sdk"
-      ],
-      "platforms": [
-        "win32"
-      ]
     }
   }
 }

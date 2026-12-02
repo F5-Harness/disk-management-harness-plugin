@@ -16,6 +16,8 @@ async function main() {
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
 
   assert(pkg.type === 'module', 'package.json must set "type": "module"');
+  assert(typeof pkg.engines?.dsh === 'string' && pkg.engines.dsh.trim() !== '', 'package.json must declare engines.dsh SemVer');
+  assert(!pkg.dsh?.compatibility, 'package.json must not use undocumented dsh.compatibility; use engines.dsh instead');
   assert(pkg.dsh?.bundle?.patch, 'package.json must declare dsh.bundle.patch');
 
   const patchPath = path.resolve(ROOT, pkg.dsh.bundle.patch);

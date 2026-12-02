@@ -1,12 +1,14 @@
 # Architecture Contract — `disk-management-harness-plugin`
 
 > **Phase 1 Status:** This document defines the runtime contract for the DeepSeek Harness (DSH) Cordis plugin bundle, referencing [`../disk-management-ai`](../disk-management-ai) as the behavioral source of truth. In Phase 1, only the bundle scaffold (`disk_plugin_status`), build/package scripts, and load smoke test are implemented.
+>
+> **Licensing Note:** Repository-wide licensing is currently undecided (private package). When `dsh-disk-cleaner` core modules (`catalog`, `audit`, `plan`, `history`) are ported in Phase 2+, upstream MIT attribution (`LICENSE`) will be preserved alongside those modules.
 
 ---
 
 ## 1. DSH Bundle & Cordis Structure
 
-- **Package (`package.json`):** ESM (`"type": "module"`), Node `>=22`, declares `"dsh": { "bundle": { "patch": "./cordis.patch.yml" }, "compatibility": { "profiles": ["web", "desktop", "sdk"], "platforms": ["win32"] } }`.
+- **Package (`package.json`):** ESM (`"type": "module"`), `"engines": { "node": ">=22", "dsh": ">=0.2.2-rc.5 <0.3.0" }`, `"peerDependencies": { "@deepseek-ai/cordis": "^4.1.0", "@deepseek-ai/dsh-tools": ">=0.0.1-rc.1" }`, and `"dsh": { "bundle": { "patch": "./cordis.patch.yml" } }`.
 - **Bundle Patch (`cordis.patch.yml`):** Inserts host plugin `disk-management-harness-plugin` with `inject: [tools]` (and `skills` in Phase 2+) and default dashboard config (`127.0.0.1:1202`).
 - **Lifecycle:** All tools, skill registrations, and local HTTP server handles MUST be registered inside `ctx.effect(...)` so Cordis HMR/unload tears them down cleanly.
 
@@ -16,19 +18,47 @@
 
 All tools return structured JSON objects (and concise text/JSON content blocks for DSH `ctx.tools`).
 
-| Tool Name | Phase | Mode | JSON Input | JSON Output (Summary) |
+### Scaffold & Dashboard
+| Tool Name | Phase | Mode | JSON Input | JSON Output |
 |---|---|---|---|---|
 | `disk_plugin_status` | 1 | Read-only | `{}` | `{ plugin, phase, ready, dashboard: { host, port, url, lifecycle }, safety }` |
 | `disk_dashboard_start` | 2+ | Local UI | `{ reason?: string }` | `{ status: "started" \| "reused" \| "port_conflict", host: "127.0.0.1", port: 1202, url: string \| null, error?: string }` |
-| `disk_overview` | 2+ | Read-only | `{}` | `{ drives: DriveInfo[], cacheTargetCount: number, dashboardUrl?: string }` |
+
+### Discovery & Analysis (Read-Only)
+| Tool Name | Phase | Mode | JSON Input | JSON Output |
+|---|---|---|---|---|
+| `disk_overview` | 2+ | Read-only | `{}` | `{ drives: DriveInfo[], cacheTargetCount: number, dashboard?: DashboardStatus }` |
+| `disk_cache_catalog` | 2+ | Read-only | `{ group?: string, risk?: "safe" \| "caution" }` | `{ targets: CacheCatalogTarget[] }` |
 | `disk_cache_scan` | 2+ | Read-only | `{ drive?: string, ids?: string[] }` | `{ totalReclaimableBytes: number, targets: CacheScanItem[] }` |
 | `disk_audit` | 2+ | Read-only | `{ force?: boolean }` | `{ areas: AuditArea[], largestApps: AppArea[], planSteps: AuditStep[] }` |
 | `disk_tree_scan` | 2+ | Read-only | `{ path: string, maxEntries?: number }` | `{ root: string, totalBytes: number, totalFiles: number, children: TreeNode[], largestFiles: FileEntry[] }` |
 | `disk_duplicate_scan` | 2+ | Read-only | `{ path: string, minSizeMb?: number }` | `{ root: string, groupCount: number, totalWastedBytes: number, duplicateGroups: DuplicateGroup[] }` |
 | `disk_dev_artifacts_scan` | 2+ | Read-only | `{ path: string, maxDepth?: number }` | `{ root: string, totalBytes: number, artifacts: DevArtifact[] }` |
-| `disk_auto_clean_safe` | 2+ | Safe-only write | `{ drive?: string, targetIds?: string[] }` | `{ executed: boolean, reason?: string, targetsCleaned: string[], skippedNonSafe: string[], itemsMoved: number, bytesReclaimed: number, auditEntryId?: string }` |
+
+### Approval Queue & Plan Lifecycle
+| Tool Name | Phase | Mode | JSON Input | JSON Output |
+|---|---|---|---|---|
 | `disk_propose_cleanup_plan` | 2+ | Dry-run queue | `{ title: string, summary: string, items: PlanItemInput[] }` | `{ planId: string, title: string, itemCount: number, totalEstimatedBytes: number, blockedCount: number, status: "pending" }` |
+| `disk_plan_list` | 2+ | Read-only | `{ status?: "pending" \| "executed" \| "dismissed" }` | `{ plans: CleanupPlanSummary[] }` |
+| `disk_plan_get` | 2+ | Read-only | `{ planId: string }` | `{ plan: CleanupPlan \| null }` |
+| `disk_plan_dismiss` | 2+ | Queue write | `{ planId: string, reason?: string }` | `{ planId: string, status: "dismissed" }` |
+| `disk_plan_execute` | 2+ | Approved write | `{ planId: string, itemIds?: string[] }` | `{ planId: string, status: "executed", itemsMoved: number, bytesReclaimed: number, failedCount: number, auditEntryId: string }` |
+
+### Audit Log & Auto-Clean Policy
+| Tool Name | Phase | Mode | JSON Input | JSON Output |
+|---|---|---|---|---|
+| `disk_audit_log_list` | 2+ | Read-only | `{ limit?: number, offset?: number }` | `{ total: number, entries: AuditLogEntry[] }` |
+| `disk_auto_clean_safe` | 2+ | Safe-only write | `{ drive?: string, targetIds?: string[] }` | `{ executed: boolean, reason?: string, targetsCleaned: string[], skippedNonSafe: string[], itemsMoved: number, bytesReclaimed: number, auditEntryId?: string }` |
+| `disk_auto_clean_policy_get` | 2+ | Read-only | `{}` | `{ allowAgentAutoClean: boolean, autoCleanOnAlert: boolean, cooldownMinutes: number, lastAutoCleanAt: string \| null }` |
+| `disk_auto_clean_policy_set` | 2+ | Policy write | `{ allowAgentAutoClean?: boolean, autoCleanOnAlert?: boolean, cooldownMinutes?: number }` | `{ allowAgentAutoClean: boolean, autoCleanOnAlert: boolean, cooldownMinutes: number, lastAutoCleanAt: string \| null }` |
+
+### Monitor & Alerts
+| Tool Name | Phase | Mode | JSON Input | JSON Output |
+|---|---|---|---|---|
 | `disk_monitor_status` | 2+ | Read-only | `{}` | `{ enabled: boolean, intervalMinutes: number, lastCheckedAt: string \| null, activeAlerts: DriveAlert[] }` |
+| `disk_monitor_config_set` | 2+ | Config write | `{ enabled?: boolean, intervalMinutes?: number, thresholds?: DriveThreshold[] }` | `{ enabled: boolean, intervalMinutes: number, thresholds: DriveThreshold[] }` |
+| `disk_monitor_check` | 2+ | Read-only | `{}` | `{ checkedAt: string, drives: DriveInfo[], newAlerts: DriveAlert[] }` |
+| `disk_monitor_ack` | 2+ | Alert write | `{ alertId?: string, all?: boolean }` | `{ acknowledgedCount: number, remainingActiveCount: number }` |
 
 ---
 
@@ -37,7 +67,7 @@ All tools return structured JSON objects (and concise text/JSON content blocks f
 - **Primary Plugin State Dir:** `%USERPROFILE%\.dsh\disk-management\` (overrideable via `DSH_DISK_MANAGEMENT_HOME` for tests/isolation).
 - **Persisted Files:**
   - `approval-queue.json` — Pending/executed/dismissed dry-run cleanup plans.
-  - `auto-clean-policy.json` — `allowAgentAutoClean`, `autoCleanOnAlert`, `cooldownMinutes`, `lastAutoCleanAt`.
+  - `auto-clean-policy.json` — Defaults to **`allowAgentAutoClean: false`**, **`autoCleanOnAlert: false`**, `cooldownMinutes: 60`, `lastAutoCleanAt: null`.
   - `monitor-config.json` — Per-drive threshold rules and alert state.
   - `audit-log.jsonl` — Append-only immutable log of all Recycle Bin executions (`planId`, `source`, `executedAt`, `action: "recycle-bin"`, `bytesReclaimed`, `outcomes`).
 - **Legacy Compatibility:** `%USERPROFILE%\.dsh\dsh-disk-cleaner\history.jsonl` continues to be appended for `dsh-disk-cleaner` run history parity.
@@ -49,9 +79,9 @@ All tools return structured JSON objects (and concise text/JSON content blocks f
 1. **Path Guard (`validateCleanupPath`):**
    - Rejects empty paths, drive roots (`C:\`), UNC/device paths (`\\...`), user home root (`%USERPROFILE%`), `C:\Users`, and OS/system directories (`Windows` except `Windows\Temp\*` and `Windows\SoftwareDistribution\Download\*`, `Program Files`, `Program Files (x86)`, `$Recycle.Bin`, `System Volume Information`, `Boot`, `Recovery`, `EFI`, `PerfLogs`, `MSOCache`, protected `ProgramData\Microsoft\*` subpaths).
    - Rejects **Symlinks and NTFS Junctions** (`lstat` check) to prevent traversal outside allowed roots.
-2. **Safe-Only Auto-Clean Boundary:**
-   - `disk_auto_clean_safe` ONLY processes catalog targets with `risk === "safe"` AND requires `policy.allowAgentAutoClean === true`.
-   - Any `caution` / `review` cache targets, duplicates, dev artifacts, and large files are skipped by auto-clean and MUST go through `disk_propose_cleanup_plan` -> human Approval Queue.
+2. **Safe-Only Auto-Clean Boundary (Default OFF):**
+   - `allowAgentAutoClean` and `autoCleanOnAlert` **default to `false` (OFF)** and must be explicitly enabled by the user.
+   - Even when enabled, `disk_auto_clean_safe` ONLY processes catalog targets with `risk === "safe"`. Any `caution` / `review` cache targets, duplicates, dev artifacts, and large files are skipped and MUST go through `disk_propose_cleanup_plan` -> human Approval Queue (`disk_plan_execute`).
 3. **Recycle Bin Only (No Permanent Delete):**
    - All file/folder removals use Windows Recycle Bin via `.NET Microsoft.VisualBasic.FileIO.FileSystem` (`DeleteFile` / `DeleteDirectory` with `RecycleOption.SendToRecycleBin`).
 4. **Immutable Audit Log:**
@@ -63,20 +93,17 @@ All tools return structured JSON objects (and concise text/JSON content blocks f
 
 ## 5. Live Dashboard Lifecycle & Port-Conflict Behavior (`127.0.0.1:1202`)
 
-When an agent begins a disk-cleanup workflow (triggered lazily on the first disk workflow/tool invocation in a session, or via `disk_dashboard_start`):
-
-1. **Lazy Startup & Idempotency:**
-   - The dashboard server is NOT started at DSH boot if disk tools are never used.
-   - Once started by this plugin instance, subsequent workflow/tool calls reuse the active server handle and push updated drive/scan state.
+1. **Runtime-Enforced Startup (Not Skill-Only):**
+   - Every executable cleanup-workflow tool (`disk_overview`, `disk_cache_scan`, `disk_audit`, `disk_tree_scan`, `disk_duplicate_scan`, `disk_dev_artifacts_scan`, `disk_propose_cleanup_plan`, `disk_auto_clean_safe`, `disk_dashboard_start`) invokes the runtime's `ensureDashboardStarted()` hook on first execution in the session. Startup does NOT rely solely on the agent reading `SKILL.md`.
+   - The dashboard server is NOT started at DSH boot if disk tools are never called.
    - Bind address is strictly `127.0.0.1`, port `1202` (never `0.0.0.0`).
-2. **Port-Conflict Handling (`EADDRINUSE` on `127.0.0.1:1202`):**
-   - On `EADDRINUSE`, probe `GET http://127.0.0.1:1202/api/health` with a `500ms` timeout.
-   - **Case A — Healthy & owned by this plugin** (`200 OK` with `{ service: "disk-management-harness-plugin" }`):
-     - Reuse the running dashboard (`status: "reused"`, `url: "http://127.0.0.1:1202"`). Do NOT kill it or fail the workflow.
-   - **Case B — Occupied by a foreign process** (timeout, connection error, or mismatched service identity):
-     - Do NOT terminate the foreign process and do NOT silently bind a random port.
+2. **Same-Process Reuse Only & Foreign-Process Conflict (`EADDRINUSE`):**
+   - **Same-process handle:** Only the active HTTP server handle created and held by the current plugin process may be reused (`status: "reused"`, `url: "http://127.0.0.1:1202"`).
+   - **Foreign process on port `1202`:** If binding `127.0.0.1:1202` fails with `EADDRINUSE` (another process—including another DSH/Node instance—already owns port `1202`), the plugin MUST treat it as a **conflict**:
+     - Do NOT adopt or reuse the foreign process.
+     - Do NOT terminate the foreign process and do NOT silently rebind to another port.
      - Return a non-fatal structured status (`status: "port_conflict"`, `port: 1202`, `url: null`, `error: "Port 1202 is already in use by another process"`).
-     - The agent continues the disk workflow normally via tools and informs the user that the live dashboard at `127.0.0.1:1202` could not start due to a port conflict.
+     - The agent workflow continues safely via disk tools while reporting the port conflict.
 3. **Teardown:**
    - Registered inside `ctx.effect(...)`; only the plugin instance that owns the listening socket closes it on unload/reload.
 
@@ -85,5 +112,5 @@ When an agent begins a disk-cleanup workflow (triggered lazily on the first disk
 ## 6. Skill Packaging
 
 - Workflow skills live under `skills/<skill-name>/SKILL.md` (with optional `references/` subdirectories) and are included in `package.json` `"files"` (`"skills"`).
-- Phase 1 ships `skills/disk-cleanup/SKILL.md`, which instructs the agent to trigger the `127.0.0.1:1202` dashboard on workflow start, run read-only scans before proposing plans, and respect all Path Guard, Approval Queue, and Recycle Bin rules.
+- Phase 1 ships `skills/disk-cleanup/SKILL.md`, which reinforces read-only discovery, default-OFF auto-clean awareness, and approval-gated cleanup.
 - In Phase 2+, `lib/index.js` will inject `skills` (`export const inject = ['tools', 'skills']`) and register `skills/` onto `ctx.skills` inside `ctx.effect(...)`, matching DSH bundle conventions.
