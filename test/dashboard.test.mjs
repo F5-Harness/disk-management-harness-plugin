@@ -169,3 +169,37 @@ test('DSH skills cover triage, safe cache, duplicate/dev review, approval/audit,
     assert.match(text, /127\.0\.0\.1:1202/);
   }
 });
+
+test('dashboard.html normalizeDrive supports real DriveInfo {root,total,free,used} and aliases', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'lib', 'dashboard.html'), 'utf8');
+  const normMatch = html.match(/function normalizeDrive\(d\) \{[\s\S]*?\n    \}/);
+  const fmtMatch = html.match(/function formatBytes\(bytes\) \{[\s\S]*?\n    \}/);
+  assert.ok(normMatch && fmtMatch, 'normalizeDrive and formatBytes must exist in dashboard.html');
+
+  const { normalizeDrive, formatBytes } = new Function(
+    `${fmtMatch[0]}; ${normMatch[0]}; return { normalizeDrive, formatBytes };`,
+  )();
+
+  const realDrive = normalizeDrive({
+    root: 'C:\\',
+    total: 500 * 1024 ** 3,
+    used: 300 * 1024 ** 3,
+    free: 200 * 1024 ** 3,
+  });
+  assert.equal(realDrive.name, 'C:\\');
+  assert.equal(formatBytes(realDrive.cap), '500.0 GB');
+  assert.equal(formatBytes(realDrive.free), '200.0 GB');
+  assert.equal(realDrive.usedPct, 60);
+  assert.equal(realDrive.freePct, 40);
+
+  const aliasDrive = normalizeDrive({
+    drive: 'D:',
+    totalBytes: 1000 * 1024 ** 3,
+    usedBytes: 250 * 1024 ** 3,
+    freeBytes: 750 * 1024 ** 3,
+  });
+  assert.equal(aliasDrive.name, 'D:');
+  assert.equal(formatBytes(aliasDrive.cap), '1000.0 GB');
+  assert.equal(formatBytes(aliasDrive.free), '750.0 GB');
+  assert.equal(aliasDrive.usedPct, 25);
+});

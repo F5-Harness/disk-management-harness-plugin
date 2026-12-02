@@ -235,14 +235,13 @@
     }
 
     function normalizeDrive(d) {
-      const name = d?.drive ?? d?.mount ?? d?.letter ?? d?.name ?? 'Drive';
-      const cap = typeof (d?.totalBytes ?? d?.capacityBytes ?? d?.sizeBytes) === 'number'
-        ? (d.totalBytes ?? d.capacityBytes ?? d.sizeBytes)
-        : null;
-      let free = typeof (d?.freeBytes ?? d?.availableBytes) === 'number'
-        ? (d.freeBytes ?? d.availableBytes)
-        : null;
-      let used = typeof d?.usedBytes === 'number' ? d.usedBytes : null;
+      const name = d?.root ?? d?.drive ?? d?.mount ?? d?.letter ?? d?.name ?? 'Drive';
+      const capRaw = d?.total ?? d?.totalBytes ?? d?.capacityBytes ?? d?.sizeBytes;
+      const cap = typeof capRaw === 'number' ? capRaw : null;
+      const freeRaw = d?.free ?? d?.freeBytes ?? d?.availableBytes;
+      let free = typeof freeRaw === 'number' ? freeRaw : null;
+      const usedRaw = d?.used ?? d?.usedBytes;
+      let used = typeof usedRaw === 'number' ? usedRaw : null;
       if (cap !== null && used === null && free !== null) used = Math.max(0, cap - free);
       if (cap !== null && free === null && used !== null) free = Math.max(0, cap - used);
 
