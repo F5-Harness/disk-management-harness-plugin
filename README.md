@@ -1,15 +1,27 @@
 # disk-management-harness-plugin
 
-Workspace for a future harness plugin related to the Disk Management AI app.
+DeepSeek Harness (DSH) Cordis plugin bundle for safe Windows disk analysis, approval-gated cleanup, and a live local drive dashboard (`127.0.0.1:1202`).
 
-## App reference
+## App Reference
 
 - App repository: [F5-Harness/disk-management-ai](https://github.com/F5-Harness/disk-management-ai)
 - Local app folder: `../disk-management-ai` (sibling of this repository)
-- Absolute local path on this machine: `F:\CodeEverything\disk-management-ai`
 
-The app repository is the source of truth for existing features and behavior. Check it before adding plugin capabilities, and record the app feature or interface each plugin feature depends on.
+## Phase 1 Status
 
-## Current state
+Phase 1 provides the minimal DSH bundle scaffold, build/package scripts, architecture contract, and load smoke test:
 
-This repository is a starting point. Plugin code, its runtime contract, and release process have not been defined yet.
+- `package.json` & `cordis.patch.yml` — DSH bundle manifest and Cordis patch entry
+- `lib/index.js` — Minimal Cordis host plugin (`disk_plugin_status` read-only stub)
+- `skills/disk-cleanup/SKILL.md` — Packaged workflow skill
+- `docs/ARCHITECTURE.md` — Tool JSON contracts, data locations, safety gates, skill packaging, and `127.0.0.1:1202` dashboard lifecycle/port-conflict spec
+- `scripts/build.mjs` & `scripts/package.mjs` — Bundle validation and `.tgz` packaging
+- `test/smoke.test.mjs` — Load & lifecycle smoke test (no real disk operations)
+
+## Scripts
+
+```powershell
+node scripts/build.mjs
+node scripts/package.mjs --dry-run
+node --test test/smoke.test.mjs
+```

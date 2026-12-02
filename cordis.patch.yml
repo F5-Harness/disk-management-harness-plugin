@@ -1,0 +1,9 @@
+# disk-management-harness-plugin bundle patch
+# Phase 1 scaffold: mounts the host plugin with Cordis `tools` injection.
+- insert:
+    - id: disk-management-harness-plugin
+      name: 'disk-management-harness-plugin'
+      inject: [tools]
+      config:
+        dashboardHost: '127.0.0.1'
+        dashboardPort: 1202
