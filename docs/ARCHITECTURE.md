@@ -1,16 +1,16 @@
 # Architecture Contract — `disk-management-harness-plugin`
 
-> **Phase 1 Status:** This document defines the runtime contract for the DeepSeek Harness (DSH) Cordis plugin bundle, referencing [`../disk-management-ai`](../disk-management-ai) as the behavioral source of truth. In Phase 1, only the bundle scaffold (`disk_plugin_status`), build/package scripts, and load smoke test are implemented.
+> **Implemented Status:** This document defines the runtime contract for the DeepSeek Harness (DSH) Cordis plugin bundle, referencing [`../disk-management-ai`](../disk-management-ai) as the behavioral source of truth. All 22 DSH tools (`disk_plugin_status` + 21 engine tools), 6 bundled workflow skills, fail-closed human approval gate, standalone Windows disk engine, and lazy-start live dashboard (`127.0.0.1:1202`) are implemented and verified.
 >
-> **Licensing Note:** Repository-wide licensing is currently undecided (private package). When `dsh-disk-cleaner` core modules (`catalog`, `audit`, `plan`, `history`) are ported in Phase 2+, upstream MIT attribution (`LICENSE`) will be preserved alongside those modules.
+> **Licensing Note:** Repository-wide licensing is currently undecided (private package). Ported `dsh-disk-cleaner` core modules (`catalog`, `audit`, `plan`, `history`) preserve upstream MIT attribution in `lib/engine/cleaner-core/LICENSE`.
 
 ---
 
 ## 1. DSH Bundle & Cordis Structure
 
-- **Package (`package.json`):** ESM (`"type": "module"`), `"engines": { "node": ">=22", "dsh": ">=0.2.2-rc.5 <0.3.0" }`, `"peerDependencies": { "@deepseek-ai/cordis": "^4.1.0", "@deepseek-ai/dsh-tools": ">=0.0.1-rc.1" }`, and `"dsh": { "bundle": { "patch": "./cordis.patch.yml" } }`.
-- **Bundle Patch (`cordis.patch.yml`):** Inserts host plugin `disk-management-harness-plugin` with `inject: [tools]` (and `skills` in Phase 2+) and default dashboard config (`127.0.0.1:1202`).
-- **Lifecycle:** All tools, skill registrations, and local HTTP server handles MUST be registered inside `ctx.effect(...)` so Cordis HMR/unload tears them down cleanly.
+- **Package (`package.json`):** ESM (`"type": "module"`), `"engines": { "node": ">=22", "dsh": ">=0.2.2-rc.5 <0.3.0" }`, `"exports"` exposing `"."`, `"./cordis.patch.yml"`, and `"./package.json"`, `"peerDependencies": { "@deepseek-ai/cordis": "^4.1.0", "@deepseek-ai/dsh-tools": ">=0.0.1-rc.1", "@deepseek-ai/dsh-skill": ">=0.0.1-rc.1" }`, and `"dsh": { "bundle": { "patch": "./cordis.patch.yml" } }`.
+- **Bundle Patch (`cordis.patch.yml`):** Inserts host plugin `disk-management-harness-plugin` with `inject: [tools, skills]` and default dashboard config (`127.0.0.1:1202`).
+- **Lifecycle:** All tools (with mandatory DSH `output: { schema, render }`), skill provider registration (`ctx.skills.registerProvider`), engine store subscriptions, and local HTTP server handles are registered inside `ctx.effect(...)` so Cordis HMR/unload tears them down cleanly.
 
 ---
 
@@ -21,8 +21,8 @@ All tools return structured JSON objects (and concise text/JSON content blocks f
 ### Scaffold & Dashboard
 | Tool Name | Phase | Mode | JSON Input | JSON Output |
 |---|---|---|---|---|
-| `disk_plugin_status` | 1 | Read-only | `{}` | `{ plugin, phase, ready, dashboard: { host, port, url, lifecycle }, safety }` |
-| `disk_dashboard_start` | 2+ | Local UI | `{ reason?: string }` | `{ status: "started" \| "reused" \| "port_conflict", host: "127.0.0.1", port: 1202, url: string \| null, error?: string }` |
+| `disk_plugin_status` | Implemented | Read-only | `{}` | `{ plugin, phase, ready, toolCount, skills, dashboard: { host, port, status, url, activeUrl, lifecycle }, safety }` |
+| `disk_dashboard_start` | Implemented | Local UI | `{ reason?: string }` | `{ status: "started" \| "reused" \| "port_conflict", host: "127.0.0.1", port: 1202, url: string \| null, error?: string }` |
 
 ### Discovery & Analysis (Read-Only)
 | Tool Name | Phase | Mode | JSON Input | JSON Output |
@@ -86,8 +86,11 @@ All tools return structured JSON objects (and concise text/JSON content blocks f
    - All file/folder removals use Windows Recycle Bin via `.NET Microsoft.VisualBasic.FileIO.FileSystem` (`DeleteFile` / `DeleteDirectory` with `RecycleOption.SendToRecycleBin`).
 4. **Immutable Audit Log:**
    - Every cleanup execution appends a JSON line to `audit-log.jsonl` before returning.
-5. **Loopback & Session Auth:**
-   - Local HTTP endpoints bind strictly to `127.0.0.1` and validate a per-process session token (`X-DiskPilot-Token`) on state-changing routes.
+5. **Fail-Closed Human Approval Gate (`disk_plan_execute`):**
+   - `ApprovalQueueStore.executePlan` and `disk_plan_execute` reject execution unless an explicit approval gate grants permission.
+   - In DSH, `disk_plan_execute` calls `ctx.get('approval').request(...)` and proceeds ONLY when the user returns `'allowed-once'`. Missing approval service, missing agent session, `'rejected'`, `'cancelled'`, or `'unavailable'` all fail closed without modifying any file.
+6. **Live Dashboard Snapshot & Loopback Binding:**
+   - The local HTTP + SSE dashboard binds strictly to loopback (`127.0.0.1:1202`), renders real `DriveInfo { root, total, free, used }`, approval queue plans, monitor alerts, and recent audit entries, and publishes live updates after relevant tool operations.
 
 ---
 
@@ -111,6 +114,5 @@ All tools return structured JSON objects (and concise text/JSON content blocks f
 
 ## 6. Skill Packaging
 
-- Workflow skills live under `skills/<skill-name>/SKILL.md` (with optional `references/` subdirectories) and are included in `package.json` `"files"` (`"skills"`).
-- Phase 1 ships `skills/disk-cleanup/SKILL.md`, which reinforces read-only discovery, default-OFF auto-clean awareness, and approval-gated cleanup.
-- In Phase 2+, `lib/index.js` will inject `skills` (`export const inject = ['tools', 'skills']`) and register `skills/` onto `ctx.skills` inside `ctx.effect(...)`, matching DSH bundle conventions.
+- Workflow skills live under `skills/<skill-name>/SKILL.md` and are included in `package.json` `"files"` (`"skills"`).
+- `lib/skills.js` discovers all 6 bundled skills (`disk-cleanup`, `disk-triage`, `safe-cache-cleanup`, `duplicate-dev-review`, `cleanup-approval-audit`, `disk-monitoring`) and `lib/index.js` (`export const inject = ['tools', 'skills']`) registers them programmatically via `ctx.skills.registerProvider(...)` (`source: 'bundled'`, `BUNDLED_SKILL_RANK = 600`) inside `ctx.effect(...)`, preserving Cordis HMR/unload cleanup.

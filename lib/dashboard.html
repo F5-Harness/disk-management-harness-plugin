@@ -195,6 +195,33 @@
       <div id="drives-grid" class="grid" aria-live="polite"></div>
     </section>
 
+    <section aria-labelledby="status-heading">
+      <h2 id="status-heading">Plans, Alerts &amp; Audit</h2>
+      <div class="grid">
+        <article class="card">
+          <div class="drive-head">
+            <span class="drive-name">Approval Queue</span>
+            <span id="plans-summary" class="drive-cap">0 pending</span>
+          </div>
+          <ul id="plans-list" class="events" aria-live="polite"></ul>
+        </article>
+        <article class="card">
+          <div class="drive-head">
+            <span class="drive-name">Monitor Alerts</span>
+            <span id="alerts-summary" class="drive-cap">Disabled</span>
+          </div>
+          <ul id="alerts-list" class="events" aria-live="polite"></ul>
+        </article>
+        <article class="card">
+          <div class="drive-head">
+            <span class="drive-name">Recent Audit Log</span>
+            <span id="audit-summary" class="drive-cap">0 entries</span>
+          </div>
+          <ul id="audit-list" class="events" aria-live="polite"></ul>
+        </article>
+      </div>
+    </section>
+
     <section aria-labelledby="events-heading">
       <h2 id="events-heading">Scan &amp; Cleanup Events</h2>
       <ul id="events-list" class="events" aria-live="polite"></ul>
@@ -203,6 +230,12 @@
 
   <script>
     const drivesGrid = document.getElementById('drives-grid');
+    const plansSummary = document.getElementById('plans-summary');
+    const plansList = document.getElementById('plans-list');
+    const alertsSummary = document.getElementById('alerts-summary');
+    const alertsList = document.getElementById('alerts-list');
+    const auditSummary = document.getElementById('audit-summary');
+    const auditList = document.getElementById('audit-list');
     const eventsList = document.getElementById('events-list');
     const refreshStatusEl = document.getElementById('refresh-status');
     const connDot = document.getElementById('conn-dot');
@@ -348,9 +381,90 @@
       }
     }
 
+    function renderSimpleList(container, items, emptyText, renderRow) {
+      container.replaceChildren();
+      if (!Array.isArray(items) || items.length === 0) {
+        const li = document.createElement('li');
+        li.className = 'empty';
+        li.textContent = emptyText;
+        container.appendChild(li);
+        return;
+      }
+      for (const item of items) {
+        container.appendChild(renderRow(item));
+      }
+    }
+
+    function renderStatusPanels(snapshot) {
+      const plans = snapshot?.plans;
+      const pendingCount = plans?.pendingCount ?? 0;
+      const executedCount = plans?.executedCount ?? 0;
+      plansSummary.textContent = `${pendingCount} pending · ${executedCount} executed`;
+      renderSimpleList(plansList, plans?.recent ?? [], 'No cleanup plans staged.', (p) => {
+        const li = document.createElement('li');
+        li.className = 'event-item';
+        const main = document.createElement('div');
+        main.className = 'event-main';
+        const badge = document.createElement('span');
+        badge.className = 'event-type';
+        badge.textContent = p.status || 'pending';
+        const label = document.createElement('span');
+        label.textContent = `${p.title} (${p.itemCount ?? 0} items, ${formatBytes(p.totalEstimatedBytes ?? 0)})`;
+        main.append(badge, label);
+        const ts = document.createElement('span');
+        ts.className = 'event-time';
+        ts.textContent = formatTime(p.executedAt || p.createdAt);
+        li.append(main, ts);
+        return li;
+      });
+
+      const alerts = snapshot?.alerts;
+      const activeAlerts = Array.isArray(alerts?.active) ? alerts.active : [];
+      alertsSummary.textContent = `${alerts?.enabled ? 'Active' : 'Paused'} · ${alerts?.activeCount ?? activeAlerts.length} alert(s)`;
+      renderSimpleList(alertsList, activeAlerts, 'No active drive alerts.', (a) => {
+        const li = document.createElement('li');
+        li.className = 'event-item';
+        const main = document.createElement('div');
+        main.className = 'event-main';
+        const badge = document.createElement('span');
+        badge.className = 'event-type';
+        badge.textContent = a.severity || 'alert';
+        const msg = document.createElement('span');
+        msg.textContent = a.message || `${a.drive}`;
+        main.append(badge, msg);
+        const ts = document.createElement('span');
+        ts.className = 'event-time';
+        ts.textContent = formatTime(a.at);
+        li.append(main, ts);
+        return li;
+      });
+
+      const audit = snapshot?.audit;
+      const recentAudit = Array.isArray(audit?.recent) ? audit.recent : [];
+      auditSummary.textContent = `${audit?.total ?? recentAudit.length} total`;
+      renderSimpleList(auditList, recentAudit, 'No Recycle Bin cleanups recorded.', (e) => {
+        const li = document.createElement('li');
+        li.className = 'event-item';
+        const main = document.createElement('div');
+        main.className = 'event-main';
+        const badge = document.createElement('span');
+        badge.className = 'event-type';
+        badge.textContent = e.source || 'audit';
+        const msg = document.createElement('span');
+        msg.textContent = `${e.planTitle || e.planId}: ${e.itemsMoved ?? 0} item(s), ${formatBytes(e.bytesReclaimed ?? 0)}`;
+        main.append(badge, msg);
+        const ts = document.createElement('span');
+        ts.className = 'event-time';
+        ts.textContent = formatTime(e.executedAt);
+        li.append(main, ts);
+        return li;
+      });
+    }
+
     function applyPayload(payload) {
       if (!payload) return;
       renderDrives(payload.snapshot);
+      renderStatusPanels(payload.snapshot);
       renderEvents(payload);
       const updated = payload.lastUpdatedAt || payload.snapshot?.lastUpdatedAt;
       if (updated) lastUpdateEl.textContent = formatTime(updated);

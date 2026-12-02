@@ -338,3 +338,117 @@ test('Full tool workflow: read tools, plan CRUD/execute with approval gate, audi
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('buildToolRegistration includes mandatory DSH output schema/render even without defineTool, and disk_plan_execute fails closed without approval', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-approval-gate-'));
+  const workDir = path.join(root, 'work');
+  fs.mkdirSync(workDir, { recursive: true });
+  const targetFile = path.join(workDir, 'sample.log');
+  fs.writeFileSync(targetFile, 'temp data');
+
+  const removed = [];
+  const engine = createDiskEngine({
+    stateDir: path.join(root, 'state'),
+    recycleFn: async (targets) => {
+      for (const t of targets) {
+        removed.push(t);
+        fs.rmSync(t, { recursive: true, force: true });
+      }
+      return targets.map((t) => ({ path: t, ok: true }));
+    },
+  });
+
+  const tools = new Map();
+  let approvalOutcome = 'unavailable';
+  const approvalCalls = [];
+  let includeApprovalService = false;
+
+  const ctx = {
+    get(serviceName) {
+      if (serviceName === 'approval' && includeApprovalService) {
+        return {
+          async request(req) {
+            approvalCalls.push(req);
+            return approvalOutcome;
+          },
+        };
+      }
+      return undefined;
+    },
+    tools: {
+      register(def) {
+        tools.set(def.name, def);
+        return () => tools.delete(def.name);
+      },
+    },
+  };
+
+  // No confirmExecution passed -> must use fail-closed DSH ctx.approval gate
+  const dispose = registerDiskTools(ctx, { engine, defineTool: null });
+
+  try {
+    for (const def of tools.values()) {
+      assert.ok(def.output && typeof def.output.schema === 'object', `${def.name} missing output.schema`);
+      assert.equal(typeof def.output.render, 'function', `${def.name} missing output.render`);
+    }
+
+    const proposed = await tools.get('disk_propose_cleanup_plan').execute({
+      title: 'Gate test',
+      summary: 'Test fail-closed approval',
+      items: [
+        {
+          label: 'sample.log',
+          path: targetFile,
+          category: 'custom',
+          risk: 'review',
+          estimatedBytes: 9,
+          reason: 'Test item',
+        },
+      ],
+    });
+    const plan = (await tools.get('disk_plan_get').execute({ planId: proposed.planId })).plan;
+    const itemId = plan.items[0].id;
+
+    // 1. Missing ctx.approval -> rejected
+    const noService = await tools.get('disk_plan_execute').execute({ planId: plan.id, itemIds: [itemId] }, {});
+    assert.equal(noService.ok, false);
+    assert.equal(noService.code, 'PLAN_EXECUTE_FAILED');
+    assert.match(noService.error, /approval/i);
+    assert.equal(fs.existsSync(targetFile), true);
+
+    // 2. ctx.approval present but missing exec.agent -> rejected
+    includeApprovalService = true;
+    const noAgent = await tools.get('disk_plan_execute').execute({ planId: plan.id, itemIds: [itemId] }, {});
+    assert.equal(noAgent.ok, false);
+    assert.equal(fs.existsSync(targetFile), true);
+
+    // 3. ctx.approval returns 'rejected' -> rejected
+    approvalOutcome = 'rejected';
+    const fakeAgent = { id: 'agent-1', session: { id: 'session-1' } };
+    const rejected = await tools
+      .get('disk_plan_execute')
+      .execute({ planId: plan.id, itemIds: [itemId] }, { agent: fakeAgent, callId: 'call-1' });
+    assert.equal(rejected.ok, false);
+    assert.equal(approvalCalls.length, 1);
+    assert.equal(approvalCalls[0].toolName, 'disk_plan_execute');
+    assert.equal(fs.existsSync(targetFile), true);
+
+    // 4. Direct queue.executePlan without confirmExecution -> rejected
+    await assert.rejects(() => engine.queue.executePlan(plan.id, [itemId]), /Human approval/i);
+    assert.equal(fs.existsSync(targetFile), true);
+
+    // 5. ctx.approval returns 'allowed-once' -> executes and logs audit
+    approvalOutcome = 'allowed-once';
+    const allowed = await tools
+      .get('disk_plan_execute')
+      .execute({ planId: plan.id, itemIds: [itemId] }, { agent: fakeAgent, callId: 'call-2' });
+    assert.equal(allowed.status, 'executed');
+    assert.equal(allowed.itemsMoved, 1);
+    assert.equal(fs.existsSync(targetFile), false);
+    assert.deepEqual(removed, [path.resolve(targetFile)]);
+  } finally {
+    dispose();
+    engine.dispose();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
