@@ -318,3 +318,89 @@ test(
     }
   },
 );
+
+test('Monitor boot resume & alert-triggered safe-only auto-clean parity', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-monitor-parity-'));
+  const stateDir = path.join(root, 'state');
+  const fakeLocal = path.join(root, 'LocalAppData');
+  const npmCache = path.join(fakeLocal, 'npm-cache');
+  fs.mkdirSync(stateDir, { recursive: true });
+  fs.mkdirSync(npmCache, { recursive: true });
+  fs.writeFileSync(path.join(npmCache, 'pkg.tgz'), Buffer.alloc(1024, 0x44));
+
+  // Persist enabled monitor config before plugin boot
+  fs.writeFileSync(
+    path.join(stateDir, 'monitor-config.json'),
+    JSON.stringify({
+      config: {
+        enabled: true,
+        intervalMinutes: 30,
+        thresholds: [{ drive: 'C:\\', warnFreePercent: 15, criticalFreePercent: 8, minFreeGb: 50, enabled: true }],
+      },
+      lastCheckedAt: null,
+      alerts: [],
+    }),
+  );
+
+  const fakeEnv = {
+    LOCALAPPDATA: fakeLocal,
+    APPDATA: path.join(root, 'Roaming'),
+    USERPROFILE: path.join(root, 'User'),
+    TEMP: path.join(root, 'Temp'),
+    TMP: path.join(root, 'Temp'),
+    SystemDrive: 'C:',
+    SystemRoot: path.join(root, 'FakeWindows'),
+  };
+
+  const recycled = [];
+  const host = createHarnessHostMock(async () => 'allowed-once');
+
+  try {
+    plugin.apply(host.ctx, {
+      dashboardHost: '127.0.0.1',
+      dashboardPort: 0,
+      stateDir,
+      env: fakeEnv,
+      getDrives: () => [{ root: 'C:\\', total: 100 * 1024 ** 3, free: 5 * 1024 ** 3, used: 95 * 1024 ** 3 }],
+      scanCacheTargets: async () => [
+        { id: 'npm-cache', risk: 'safe', bytes: 1024, paths: [npmCache], minAgeDays: 0 },
+      ],
+      recycleFn: async (targets) => {
+        for (const t of targets) {
+          recycled.push(t);
+          fs.rmSync(t, { recursive: true, force: true });
+        }
+        return targets.map((t) => ({ path: t, ok: true }));
+      },
+    });
+
+    // Persisted enabled monitor should have resumed and raised an alert,
+    // while default-OFF autoCleanOnAlert must NOT trigger cleanup.
+    const monStatus = await host.tools.get('disk_monitor_status').execute({});
+    assert.equal(monStatus.enabled, true);
+    assert.equal(monStatus.activeAlerts.length, 1);
+    assert.equal(recycled.length, 0);
+    assert.equal(fs.existsSync(path.join(npmCache, 'pkg.tgz')), true);
+
+    // Acknowledge alert, enable autoCleanOnAlert with human approval, and check again
+    await host.tools.get('disk_monitor_ack').execute({ all: true });
+    const policyRes = await host.tools
+      .get('disk_auto_clean_policy_set')
+      .execute({ autoCleanOnAlert: true }, { agent: { id: 'a1' }, callId: 'c-pol' });
+    assert.equal(policyRes.autoCleanOnAlert, true);
+
+    const checkRes = await host.tools.get('disk_monitor_check').execute({});
+    assert.equal(checkRes.newAlerts.length, 1);
+
+    // Allow async scheduler auto-clean to settle
+    const deadline = Date.now() + 1500;
+    while (recycled.length === 0 && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    assert.equal(fs.existsSync(path.join(npmCache, 'pkg.tgz')), false);
+    assert.equal(recycled.length, 1);
+  } finally {
+    await host.dispose();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
