@@ -484,6 +484,44 @@ test('buildToolRegistration includes mandatory DSH output schema/render even wit
       .execute({ allowAgentAutoClean: false, autoCleanOnAlert: false }, {});
     assert.equal(disabledWithoutApproval.allowAgentAutoClean, false);
     assert.equal(disabledWithoutApproval.autoCleanOnAlert, false);
+
+    // 7. Approval prompt includes all item paths (no 5-item truncation), exact count, bytes, and plan ID
+    const manyItems = Array.from({ length: 7 }, (_, i) => {
+      const p = path.join(workDir, `item-${i}.tmp`);
+      fs.writeFileSync(p, `payload-${i}`);
+      return {
+        label: `item-${i}.tmp`,
+        path: p,
+        category: 'custom',
+        risk: 'review',
+        estimatedBytes: 100 + i,
+        reason: 'Multi-item prompt check',
+      };
+    });
+    const manyProposed = await tools.get('disk_propose_cleanup_plan').execute({
+      title: 'Seven-item plan',
+      summary: 'Verify full path list in approval prompt',
+      items: manyItems,
+    });
+    const manyPlan = (await tools.get('disk_plan_get').execute({ planId: manyProposed.planId })).plan;
+    const manyIds = manyPlan.items.map((it) => it.id);
+    const expectedTotalBytes = manyItems.reduce((s, it) => s + it.estimatedBytes, 0);
+
+    includeApprovalService = true;
+    approvalOutcome = 'rejected';
+    const beforeCalls = approvalCalls.length;
+    await tools
+      .get('disk_plan_execute')
+      .execute({ planId: manyPlan.id, itemIds: manyIds }, { agent: fakeAgent, callId: 'call-many' });
+    assert.equal(approvalCalls.length, beforeCalls + 1);
+    const promptReq = approvalCalls[approvalCalls.length - 1];
+    assert.match(promptReq.reason, new RegExp(`7 item\\(s\\) \\(${expectedTotalBytes} bytes\\)`));
+    assert.ok(promptReq.reason.includes(manyPlan.id));
+    assert.ok(promptReq.displayReason?.en?.includes(manyPlan.id));
+    for (const it of manyItems) {
+      assert.ok(promptReq.reason.includes(it.path), `reason missing ${it.path}`);
+      assert.ok(promptReq.displayReason.en.includes(it.path), `displayReason.en missing ${it.path}`);
+    }
   } finally {
     dispose();
     engine.dispose();

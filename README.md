@@ -18,6 +18,25 @@ DeepSeek Harness (DSH) Cordis plugin bundle for safe Windows disk analysis, huma
 - `docs/ARCHITECTURE.md` & `docs/DSH-COMPAT.md` — Runtime contract, safety gates, and DSH `0.2.2-rc.5` compatibility report.
 - `scripts/build.mjs` & `scripts/package.mjs` — Bundle validation (`dist/bundle-manifest.json`) and `.tgz` packaging.
 
+## Prerequisites & Install
+
+- **OS:** Windows (uses PowerShell + `.NET Microsoft.VisualBasic.FileIO.FileSystem` for Recycle Bin moves)
+- **Node.js:** `>=22`
+- **DeepSeek Harness:** `@deepseek-ai/dsh >=0.2.2-rc.5 <0.3.0`
+
+Install into a DSH profile from a local checkout:
+
+```powershell
+dsh plugin --profile headless add F:\CodeEverything\disk-management-harness-plugin
+# or target another profile such as web / desktop
+```
+
+## Usage, Approval & State
+
+- **Live Dashboard:** Invoking `disk_overview` (or any cleanup-workflow tool) lazily starts the loopback dashboard at `http://127.0.0.1:1202` (open in a browser to view drives, plans, alerts, audit log, and live SSE events).
+- **Human Approval:** `disk_plan_execute` and enabling `allowAgentAutoClean` / `autoCleanOnAlert` via `disk_auto_clean_policy_set` require explicit `'allowed-once'` approval from DSH `ctx.approval` (fail-closed if unavailable or rejected).
+- **State Directory:** `%USERPROFILE%\.dsh\disk-management\` (overrideable via `DSH_DISK_MANAGEMENT_HOME`).
+
 ## Scripts
 
 ```powershell
