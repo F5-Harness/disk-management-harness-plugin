@@ -86,9 +86,10 @@ All tools return structured JSON objects (and concise text/JSON content blocks f
    - All file/folder removals use Windows Recycle Bin via `.NET Microsoft.VisualBasic.FileIO.FileSystem` (`DeleteFile` / `DeleteDirectory` with `RecycleOption.SendToRecycleBin`).
 4. **Immutable Audit Log:**
    - Every cleanup execution appends a JSON line to `audit-log.jsonl` before returning.
-5. **Fail-Closed Human Approval Gate (`disk_plan_execute`):**
+5. **Fail-Closed Human Approval Gate (`disk_plan_execute` & `disk_auto_clean_policy_set`):**
    - `ApprovalQueueStore.executePlan` and `disk_plan_execute` reject execution unless an explicit approval gate grants permission.
-   - In DSH, `disk_plan_execute` calls `ctx.get('approval').request(...)` and proceeds ONLY when the user returns `'allowed-once'`. Missing approval service, missing agent session, `'rejected'`, `'cancelled'`, or `'unavailable'` all fail closed without modifying any file.
+   - `disk_auto_clean_policy_set` requires explicit human approval when transitioning `allowAgentAutoClean` or `autoCleanOnAlert` from `false` to `true` (disabling flags is allowed without approval).
+   - In DSH, both gates call `ctx.get('approval').request(...)` and proceed ONLY when the user returns `'allowed-once'`. Missing approval service, missing agent session, `'rejected'`, `'cancelled'`, or `'unavailable'` all fail closed without modifying any file or enabling auto-clean.
 6. **Live Dashboard Snapshot & Loopback Binding:**
    - The local HTTP + SSE dashboard binds strictly to loopback (`127.0.0.1:1202`), renders real `DriveInfo { root, total, free, used }`, approval queue plans, monitor alerts, and recent audit entries, and publishes live updates after relevant tool operations.
 

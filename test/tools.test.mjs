@@ -211,6 +211,7 @@ test('Full tool workflow: read tools, plan CRUD/execute with approval gate, audi
     engine,
     defineTool: null,
     confirmExecution: async () => approvalAllowed,
+    confirmPolicyEnable: async () => true,
   });
 
   try {
@@ -446,6 +447,43 @@ test('buildToolRegistration includes mandatory DSH output schema/render even wit
     assert.equal(allowed.itemsMoved, 1);
     assert.equal(fs.existsSync(targetFile), false);
     assert.deepEqual(removed, [path.resolve(targetFile)]);
+
+    // 6. disk_auto_clean_policy_set: unapproved enable fails, approved enable succeeds, disable succeeds without approval
+    includeApprovalService = false;
+    const enableNoSvc = await tools
+      .get('disk_auto_clean_policy_set')
+      .execute({ allowAgentAutoClean: true }, { agent: fakeAgent, callId: 'call-3' });
+    assert.equal(enableNoSvc.ok, false);
+    assert.equal(enableNoSvc.code, 'POLICY_APPROVAL_REQUIRED');
+    assert.equal((await tools.get('disk_auto_clean_policy_get').execute({})).allowAgentAutoClean, false);
+
+    includeApprovalService = true;
+    const enableNoAgent = await tools.get('disk_auto_clean_policy_set').execute({ autoCleanOnAlert: true }, {});
+    assert.equal(enableNoAgent.ok, false);
+    assert.equal(enableNoAgent.code, 'POLICY_APPROVAL_REQUIRED');
+
+    approvalOutcome = 'rejected';
+    const enableRejected = await tools
+      .get('disk_auto_clean_policy_set')
+      .execute({ allowAgentAutoClean: true }, { agent: fakeAgent, callId: 'call-4' });
+    assert.equal(enableRejected.ok, false);
+    assert.equal(enableRejected.code, 'POLICY_APPROVAL_REQUIRED');
+    assert.equal((await tools.get('disk_auto_clean_policy_get').execute({})).allowAgentAutoClean, false);
+
+    approvalOutcome = 'allowed-once';
+    const enableApproved = await tools
+      .get('disk_auto_clean_policy_set')
+      .execute({ allowAgentAutoClean: true, autoCleanOnAlert: true }, { agent: fakeAgent, callId: 'call-5' });
+    assert.equal(enableApproved.allowAgentAutoClean, true);
+    assert.equal(enableApproved.autoCleanOnAlert, true);
+
+    // Disabling succeeds without approval service or agent
+    includeApprovalService = false;
+    const disabledWithoutApproval = await tools
+      .get('disk_auto_clean_policy_set')
+      .execute({ allowAgentAutoClean: false, autoCleanOnAlert: false }, {});
+    assert.equal(disabledWithoutApproval.allowAgentAutoClean, false);
+    assert.equal(disabledWithoutApproval.autoCleanOnAlert, false);
   } finally {
     dispose();
     engine.dispose();
