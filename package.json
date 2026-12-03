@@ -20,7 +20,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "package": "node scripts/package.mjs",
-    "test": "node --test test/smoke.test.mjs test/engine.test.mjs test/tools.test.mjs test/dashboard.test.mjs test/integration.test.mjs"
+    "test": "node --test test/smoke.test.mjs test/engine.test.mjs test/tools.test.mjs test/dashboard.test.mjs test/integration.test.mjs test/dsh-contract.test.mjs"
   },
   "keywords": [
     "dsh-plugin",

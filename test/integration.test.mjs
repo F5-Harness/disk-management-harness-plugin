@@ -4,8 +4,8 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { pathToFileURL } from 'node:url';
 import plugin from '../lib/index.js';
+import { DSH_RUNTIME_DIR, importDshRuntime } from './dsh-runtime.mjs';
 
 const EXPECTED_SKILLS = [
   'cleanup-approval-audit',
@@ -16,7 +16,6 @@ const EXPECTED_SKILLS = [
   'safe-cache-cleanup',
 ];
 
-const DSH_COMPAT_NODE_MODULES = path.join(os.tmpdir(), 'dsh-compat-test', 'node_modules', '@deepseek-ai');
 
 function createHarnessHostMock(approvalHandler) {
   const tools = new Map();
@@ -240,23 +239,11 @@ test('Foreign port conflict is nonfatal and reported through plugin disk_dashboa
   }
 });
 
-const hasDshRuntime =
-  fs.existsSync(path.join(DSH_COMPAT_NODE_MODULES, 'cordis', 'package.json')) &&
-  fs.existsSync(path.join(DSH_COMPAT_NODE_MODULES, 'dsh-tools', 'package.json')) &&
-  fs.existsSync(path.join(DSH_COMPAT_NODE_MODULES, 'dsh-skill', 'package.json')) &&
-  fs.existsSync(path.join(DSH_COMPAT_NODE_MODULES, 'dsh-system-prompt', 'package.json'));
-
 test(
   'Real @deepseek-ai/dsh@0.2.2-rc.5 Cordis runtime registers all 22 tools, 6 bundled skills, and unloads cleanly',
-  { skip: !hasDshRuntime },
+  { skip: DSH_RUNTIME_DIR ? false : 'no DSH runtime found (see test/dsh-runtime.mjs)' },
   async () => {
-    const [{ Context }, { default: SystemPromptService }, { default: ToolsService, defineTool }, { default: SkillRegistry }] =
-      await Promise.all([
-        import(pathToFileURL(path.join(DSH_COMPAT_NODE_MODULES, 'cordis', 'lib', 'index.js')).href),
-        import(pathToFileURL(path.join(DSH_COMPAT_NODE_MODULES, 'dsh-system-prompt', 'lib', 'index.js')).href),
-        import(pathToFileURL(path.join(DSH_COMPAT_NODE_MODULES, 'dsh-tools', 'lib', 'index.js')).href),
-        import(pathToFileURL(path.join(DSH_COMPAT_NODE_MODULES, 'dsh-skill', 'lib', 'index.js')).href),
-      ]);
+    const { Context, SystemPromptService, ToolsService, defineTool, SkillRegistry } = await importDshRuntime();
 
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-real-cordis-'));
     const ctx = new Context();

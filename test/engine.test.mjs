@@ -326,3 +326,36 @@ test('SafeAutoCleaner and DiskMonitorScheduler default OFF and isolate to stateD
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('DiskMonitorScheduler normalizes drive spellings and upserts thresholds per drive', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-monitor-drives-'));
+  const GB = 1024 ** 3;
+  try {
+    const monitor = new DiskMonitorScheduler({
+      stateDir: root,
+      getDrives: () => [
+        { root: 'C:' + path.sep, total: 100 * GB, free: 4 * GB, used: 96 * GB },
+        { root: 'D:' + path.sep, total: 100 * GB, free: 50 * GB, used: 50 * GB },
+      ],
+    });
+
+    const state = monitor.updateConfig({ thresholds: [{ drive: 'd', warnFreePercent: 60, minFreeGb: 1 }] });
+    assert.deepEqual(
+      state.thresholds.map((t) => t.drive),
+      ['C:' + path.sep, 'D:' + path.sep],
+      'a rule for one drive must not drop the other drive rule',
+    );
+    assert.equal(state.thresholds[1].warnFreePercent, 60);
+
+    monitor.updateConfig({ thresholds: [{ drive: 'c:/', enabled: false }] });
+    const check = monitor.checkNow();
+    assert.deepEqual(
+      check.newAlerts.map((a) => a.drive),
+      ['D:' + path.sep],
+      'c:/ must address C:, which is now disabled; D: is under its 60% warning',
+    );
+    monitor.stop();
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
