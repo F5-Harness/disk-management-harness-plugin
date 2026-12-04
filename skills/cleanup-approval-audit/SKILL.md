@@ -1,6 +1,6 @@
 ---
 name: cleanup-approval-audit
-description: Stage dry-run cleanup plans, execute approved Recycle Bin removals, and inspect immutable audit logs.
+description: Stage dry-run cleanup plans, execute approved Recycle Bin removals, and inspect immutable audit logs. Use when the user asks to review, approve, execute or dismiss a staged cleanup plan, or to inspect the cleanup audit log.
 ---
 
 # Approval Queue & Audit Workflow

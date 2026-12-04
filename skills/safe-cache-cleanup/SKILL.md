@@ -1,6 +1,6 @@
 ---
 name: safe-cache-cleanup
-description: Discover Windows cache targets and run policy-gated safe-only cache cleanup with live dashboard updates.
+description: Discover Windows cache targets and run policy-gated safe-only cache cleanup with live dashboard updates. Use when the user asks to clear Windows caches or temp files with safe-only automatic cleanup.
 ---
 
 # Safe Cache Cleanup Workflow

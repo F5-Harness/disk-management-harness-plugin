@@ -44,3 +44,41 @@ npm run build
 npm test
 npm run package -- --dry-run
 ```
+
+## Tools
+
+| Tool | Effect | Approval-gated |
+| --- | --- | --- |
+| `disk_plugin_status` | Read-only plugin/runtime status | No |
+| `disk_dashboard_start` | Starts or reuses the local dashboard server (default `127.0.0.1:1202`) | No |
+| `disk_overview` | Read-only drive overview | No |
+| `disk_cache_catalog` | Read-only list of cache catalog targets | No |
+| `disk_cache_scan` | Read-only measurement of reclaimable cache bytes | No |
+| `disk_audit` | Read-only disk space audit | No |
+| `disk_tree_scan` | Read-only directory tree scan | No |
+| `disk_duplicate_scan` | Read-only duplicate file scan | No |
+| `disk_dev_artifacts_scan` | Read-only developer artifact scan | No |
+| `disk_propose_cleanup_plan` | Creates a pending dry-run plan in the Approval Queue (deletes nothing) | No |
+| `disk_plan_list` | Read-only list of plans | No |
+| `disk_plan_get` | Read-only plan details | No |
+| `disk_plan_dismiss` | Dismisses a pending plan (no file changes) | No |
+| `disk_plan_execute` | Moves approved plan items to the Recycle Bin and writes an audit entry | Yes (`ctx.approval`) |
+| `disk_audit_log_list` | Read-only audit log entries | No |
+| `disk_auto_clean_safe` | Moves `safe`-risk cache targets to the Recycle Bin; requires `allowAgentAutoClean` to be enabled | No per call (policy default OFF; enabling the policy is gated) |
+| `disk_auto_clean_policy_get` | Read-only auto-clean policy | No |
+| `disk_auto_clean_policy_set` | Updates auto-clean policy | Yes when enabling `allowAgentAutoClean` / `autoCleanOnAlert` |
+| `disk_monitor_status` | Read-only monitor schedule and active alerts | No |
+| `disk_monitor_config_set` | Updates monitor enablement, interval and per-drive thresholds | No |
+| `disk_monitor_check` | Immediate threshold check; records new alerts in monitor state and, if `autoCleanOnAlert` is enabled, triggers a safe-only cache cleanup to the Recycle Bin | No per call (enabling `autoCleanOnAlert` is approval-gated) |
+| `disk_monitor_ack` | Acknowledges one or all active alerts | No |
+
+## Configuration
+
+Plugin config keys (defaults from `DEFAULT_CONFIG` in `lib/index.js`):
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `dashboardHost` | `'127.0.0.1'` | Host the dashboard binds to |
+| `dashboardPort` | `1202` | Dashboard port |
+
+The state directory defaults to `%USERPROFILE%\.dsh\disk-management\` and can be overridden with the `DSH_DISK_MANAGEMENT_HOME` environment variable.

@@ -1,6 +1,6 @@
 ---
 name: duplicate-dev-review
-description: Scan for duplicate files and development build artifacts and stage them for human-approved cleanup.
+description: Scan for duplicate files and development build artifacts and stage them for human-approved cleanup. Use when the user asks to find duplicate files or rebuildable developer artifacts such as node_modules.
 ---
 
 # Duplicate & Dev-Artifact Review Workflow

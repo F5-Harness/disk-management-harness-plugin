@@ -20,7 +20,11 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "package": "node scripts/package.mjs",
-    "test": "node --test test/smoke.test.mjs test/engine.test.mjs test/tools.test.mjs test/dashboard.test.mjs test/integration.test.mjs test/dsh-contract.test.mjs"
+    "test": "node --test test/smoke.test.mjs test/engine.test.mjs test/tools.test.mjs test/dashboard.test.mjs test/integration.test.mjs test/dsh-contract.test.mjs test/agent-bench.test.mjs test/criteria-gates.test.mjs test/criteria-static.test.mjs test/criteria-lifecycle.test.mjs test/criteria-tools.test.mjs",
+    "test:criteria": "node --test test/criteria-gates.test.mjs test/criteria-static.test.mjs test/criteria-lifecycle.test.mjs test/criteria-tools.test.mjs",
+    "bench": "node bench/engine.bench.mjs",
+    "bench:fixture": "node bench/fixture.mjs",
+    "bench:agent": "node bench/agent/run.mjs"
   },
   "keywords": [
     "dsh-plugin",
@@ -36,12 +40,17 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.1.0",
-    "@deepseek-ai/dsh-tools": ">=0.0.1-rc.1",
-    "@deepseek-ai/dsh-skill": ">=0.0.1-rc.1"
+    "@deepseek-ai/dsh-skill": ">=0.0.1-rc.1",
+    "@deepseek-ai/dsh-tools": ">=0.0.1-rc.1"
   },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
+  },
+  "devDependencies": {
+    "dsh-benchmark": "^0.3.1",
+    "dsh-regress": "^0.1.12",
+    "mitata": "^1.0.34"
   }
 }

@@ -1,6 +1,6 @@
 ---
 name: disk-triage
-description: Read-only Windows disk triage, drive capacity overview, and directory tree inspection with live dashboard startup.
+description: Read-only Windows disk triage, drive capacity overview, and directory tree inspection with live dashboard startup. Use when the user asks what is using disk space, which drives are full, or to inspect a directory tree.
 ---
 
 # Disk Triage Workflow

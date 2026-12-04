@@ -1,6 +1,6 @@
 ---
 name: disk-monitoring
-description: Configure per-drive free-space thresholds, check active alerts, and acknowledge notifications safely.
+description: Configure per-drive free-space thresholds, check active alerts, and acknowledge notifications safely. Use when the user asks to set low-space thresholds, check disk alerts, or acknowledge a drive alert.
 ---
 
 # Disk Monitoring & Alerts Workflow

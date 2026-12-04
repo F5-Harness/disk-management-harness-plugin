@@ -2,3 +2,5 @@ node_modules/
 dist/
 *.tgz
 .data/
+eval/results/
+bench/agent/results/

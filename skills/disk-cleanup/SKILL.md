@@ -1,6 +1,6 @@
 ---
 name: disk-cleanup
-description: Safe Windows disk analysis and approval-gated cleanup workflow using disk-management-harness-plugin.
+description: Safe Windows disk analysis and approval-gated cleanup workflow using disk-management-harness-plugin. Use when the user asks to free up disk space or clean up a Windows drive safely.
 ---
 
 # Disk Cleanup Workflow
